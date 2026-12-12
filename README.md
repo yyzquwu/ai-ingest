@@ -1,93 +1,39 @@
 # AI Ingest
 
-`v1`
+I wanted one short reading list for AI papers, engineering write-ups, and job posts. AI Ingest takes turns pulling from each feed, ranks new items in batches, and groups the picks by source. Each link gets a one-line summary and a takeaway.
 
-AI Ingest is a small script that pulls AI/ML updates from a handful of good sources, ranks what looks worth reading, and emails you a clean digest.
+The default [source list](sources.toml) includes Hugging Face, Latent Space, Simon Willison, Eugene Yan, Chip Huyen, and AI/ML roles from Hacker News’ *Who’s Hiring?* threads. I keep the feed limits and hiring query in that file so I can adjust the mix without touching Python.
 
-I built it to be simple to run and easy to tweak:
+## Preview a digest
 
-- sources live in [`sources.toml`](./sources.toml)
-- model choice is up to you
-- output is written to markdown, HTML, and JSON
-- email delivery works with normal SMTP, including Gmail
-
-## What It Pulls From
-
-By default it checks:
-
-- Hugging Face
-- Latent Space
-- Simon Willison
-- Eugene Yan
-- Chip Huyen
-- HN Who's Hiring for AI/ML roles
-
-The fetch step is balanced across sources so one feed does not crowd out the rest.
-
-## Setup
+Use Python 3.11 or newer. From the repository root, run
 
 ```bash
 python3 -m venv .venv
 . .venv/bin/activate
-pip install -e .[dev]
+python -m pip install -e '.[dev]'
 cp .env.example .env
 ```
 
-Then fill in your model and email settings in `.env`.
-
-The main one is:
-
-```bash
-INGEST_MODEL=openai/<model>
-```
-
-You can also use Anthropic, xAI, Vertex, OpenRouter, or an OpenAI-compatible endpoint.
-
-If you want email delivery, set:
-
-- `SMTP_HOST`
-- `SMTP_PORT`
-- `SMTP_USERNAME`
-- `SMTP_PASSWORD`
-- `SMTP_FROM`
-- `INGEST_TO`
-
-`INGEST_TOP_N` controls how many items end up in the digest. Default is `10`.
-
-## Run It
-
-Preview a run without sending email:
+Set `INGEST_MODEL` in `.env` to a LiteLLM model identifier such as `openai/gpt-4o-mini` and configure the provider’s credentials. The same ranking code can use Anthropic, xAI, Vertex AI, OpenRouter, or an OpenAI-compatible endpoint.
 
 ```bash
 python -m ai_ingest --dry-run --print
 ```
 
-Run it for real:
+**A dry run skips email only.** It still fetches feeds, calls the model, and records all candidates in `state/seen_ids.json`, including items below the cutoff. A second run can therefore find nothing new. A successful digest writes `out/latest.md`, `out/latest.html`, and `out/latest.json`.
 
-```bash
-python -m ai_ingest
-```
+## Tune the list
 
-Files land here:
+| Setting | Default | Controls |
+| --- | ---: | --- |
+| `INGEST_MAX_ITEMS` | 60 | New candidates per run |
+| `INGEST_BATCH_SIZE` | 12 | Candidates per ranking call |
+| `INGEST_SCORE_THRESHOLD` | 5 | Minimum score to keep an item |
+| `INGEST_TOP_N` | 10 | Maximum items in the digest |
 
-- `out/latest.md`
-- `out/latest.html`
-- `out/latest.json`
+## Send by email
 
-Seen items are tracked in `state/seen_ids.json`.
+Set `SMTP_HOST`, `SMTP_FROM`, and `INGEST_TO` in `.env`. Add `SMTP_USERNAME` and `SMTP_PASSWORD` if your server requires authentication. The default is SMTP over SSL on port 465. For STARTTLS, set `SMTP_USE_STARTTLS=true` and the appropriate `SMTP_PORT`.
 
-## Why This Version Exists
-
-The repo that inspired this one was solid, but I wanted something a little more flexible:
-
-- batched ranking instead of one model call per article
-- easier provider swapping
-- normal SMTP instead of a Gmail-only path
-- a shorter setup surface
-
-## Test
-
-```bash
-pytest
-```
-
+Run `python -m ai_ingest` to send the next digest. Without SMTP settings, it still writes the files. Run `python -m pytest` to check feed handling and rendering.
